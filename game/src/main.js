@@ -48,7 +48,7 @@ function runShot(name) {
   const scene = stageShot(name, world);
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, scene.screen, scene.best);
+    renderer.draw(world.state, scene.screen, scene.best, scene.cup);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -60,6 +60,11 @@ function runGame() {
   const input = createInput(canvas);
   let screen = SCREEN_TITLE;
   let best = readBest();
+  // The Sunset Cup: a session tally of match wins, kept in memory only. It
+  // survives rematches (startMatch never touches it) and each finished match
+  // adds exactly one win, guarded by cupCounted below.
+  const cup = { home: 0, away: 0 };
+  let cupCounted = false;
   let accumulator = 0;
   let last = performance.now();
   let charge = 0; // 0..1 while the shoot button is held with the captain on the ball
@@ -72,6 +77,7 @@ function runGame() {
 
   function startMatch() {
     world.reset();
+    cupCounted = false; // a fresh match has not added its win to the cup yet
     accumulator = 0;
     charge = 0;
     pending = { pass: false, tackle: false, shoot: null };
@@ -84,6 +90,13 @@ function runGame() {
   function endMatch() {
     screen = SCREEN_OVER;
     const [home, away] = world.state.score;
+    // The cup tally rises exactly once per finished match: the first time
+    // this match reaches full time. A draw adds nothing.
+    if (!cupCounted) {
+      cupCounted = true;
+      if (home > away) cup.home += 1;
+      else if (away > home) cup.away += 1;
+    }
     best = `${home} – ${away}`;
     saveBest(best);
     audio.fullTime();
@@ -176,7 +189,7 @@ function runGame() {
       accumulator = 0;
       world.state.chargeDisplay = 0;
     }
-    renderer.draw(world.state, screen, best);
+    renderer.draw(world.state, screen, best, cup);
   }
 
   // Leaving the tab pauses a running match rather than letting it play out unseen.

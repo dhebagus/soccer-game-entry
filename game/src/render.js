@@ -432,7 +432,7 @@ export function createRenderer(canvas) {
   }
 
   /** Paint one frame: the scene, then the scoreboard, then the screen's overlay. */
-  function draw(state, screen, best) {
+  function draw(state, screen, best, cup = { home: 0, away: 0 }) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillStyle = PALETTE.backdrop;
     context.fillRect(0, 0, canvas.width, canvas.height);
@@ -463,8 +463,9 @@ export function createRenderer(canvas) {
       context.fillStyle = PALETTE.panel;
       context.fillRect(0, FIELD.height - 58, FIELD.width, 58);
       context.textBaseline = 'middle';
-      text('Move WASD / arrows · Sprint Shift · Pass J · Shoot: hold & release Space · Tackle L', CENTRE_X, FIELD.height - 38, 21, PALETTE.text, 'center');
-      text(best ? `Last match: ${best} — press Space or click to play` : 'Press Space or click to kick off', CENTRE_X, FIELD.height - 13, 20, PALETTE.accent, 'center', 'bold');
+      text('Move WASD / arrows · Sprint Shift · Pass J · Shoot: hold & release Space · Tackle L', CENTRE_X, FIELD.height - 45, 19, PALETTE.text, 'center');
+      text(`SUNSET CUP · You ${cup.home} — ${cup.away} CPU`, CENTRE_X, FIELD.height - 27, 18, PALETTE.accent, 'center', 'bold');
+      text(best ? `Last match: ${best} — press Space or click to play` : 'Press Space or click to kick off', CENTRE_X, FIELD.height - 10, 19, PALETTE.accent, 'center', 'bold');
     } else if (screen === SCREEN_PAUSED) {
       drawPanel('Paused', ['The match will wait for you.'], 'Press P to resume');
     } else if (screen === SCREEN_OVER) {
@@ -476,6 +477,8 @@ export function createRenderer(canvas) {
         `Shots  ${state.shots[0]} – ${state.shots[1]}`,
         possessionLine(state),
         `Played ${MATCH_SECONDS} seconds, end to end.`,
+        `SUNSET CUP — You ${cup.home} — ${cup.away} CPU`,
+        cup.home > cup.away ? `Cup leaders: ${TEAM_FULL[0]}` : cup.away > cup.home ? `Cup leaders: ${TEAM_FULL[1]}` : 'Cup level',
       ], 'Press Space or click to play again', 46);
     }
   }

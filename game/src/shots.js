@@ -101,14 +101,17 @@ function isActionFrame(state) {
 
 /**
  * Set `world` to the named scene (start, play or end; any other name is start) and return the
- * screen to draw over it and the best score to show.
+ * screen to draw over it, the best score to show and the Sunset Cup tally for the scene.
+ * Every scene is a fresh session, so the tally starts at 0-0; the end scene plays one
+ * whole match out, so its tally is exactly that match's result — the winner leads the
+ * cup 1-0, and a draw leaves it 0-0. Nothing is invented.
  */
 export function stageShot(name, world) {
   world.reset();
   if (name !== 'play' && name !== 'end') {
     // A breath of demo play so the kickoff formation sits naturally, then the title.
     for (let i = 0; i < 0.6 / STEP; i += 1) world.step(STEP, null, true);
-    return { screen: SCREEN_TITLE, best: '' };
+    return { screen: SCREEN_TITLE, best: '', cup: { home: 0, away: 0 } };
   }
   if (name === 'play') {
     // Freeze on the first clear action frame at or after the scan mark, so
@@ -121,11 +124,14 @@ export function stageShot(name, world) {
       if (world.state.phase === 'over') break;
       if (i >= scanFrom && isActionFrame(world.state)) break;
     }
-    return { screen: SCREEN_PLAY, best: '' };
+    return { screen: SCREEN_PLAY, best: '', cup: { home: 0, away: 0 } };
   }
   for (let i = 0; i < END_MAX_STEPS; i += 1) {
     world.step(STEP, pilotControl(world.state), false);
     if (world.state.phase === 'over') break;
   }
-  return { screen: SCREEN_OVER, best: '' };
+  // One finished match in a fresh session: its winner takes a 1-0 cup lead.
+  const [home, away] = world.state.score;
+  const cup = { home: home > away ? 1 : 0, away: away > home ? 1 : 0 };
+  return { screen: SCREEN_OVER, best: '', cup };
 }
