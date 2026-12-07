@@ -1,12 +1,12 @@
 // The screenshot scenes behind ?shot=start|play|end. Each one runs the real match forward
 // from a fresh world with a fixed seed: start freezes the kickoff under the title banner,
-// play lets a simple autopilot steer the home striker for the first half of the match, and
+// play runs the autopilot to the first clear action frame after half a minute, and
 // end plays the whole two minutes out to the full-time screen with its stats. The same seed
 // always gives the same frames.
-import { STEP } from './config.js';
+import { PLAYER, STEP } from './config.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
-const PLAY_SECONDS = 52;
+const PLAY_SCAN_FROM = 30; // seconds of autopilot play before the action-frame scan starts
 const END_MAX_STEPS = 20000; // 120 s of play plus goal celebrations, with room to spare
 
 /** Steer the home captain the way a keen beginner would: chase, dribble, shoot in range. */
@@ -85,6 +85,21 @@ function pilotControl(state) {
 }
 
 /**
+ * A frame that reads as movement in a still: the home captain sprinting while
+ * he owns the ball (past the renderer's sprint-streak threshold), or a free
+ * ball travelling well past the renderer's comet-trail threshold.
+ */
+function isActionFrame(state) {
+  if (state.phase !== 'play') return false;
+  const ball = state.ball;
+  if (!ball.owner) return Math.hypot(ball.vx, ball.vy) > 420;
+  if (ball.owner.human) {
+    return Math.hypot(ball.owner.vx, ball.owner.vy) > PLAYER.speed * 1.12;
+  }
+  return false;
+}
+
+/**
  * Set `world` to the named scene (start, play or end; any other name is start) and return the
  * screen to draw over it and the best score to show.
  */
@@ -96,9 +111,15 @@ export function stageShot(name, world) {
     return { screen: SCREEN_TITLE, best: '' };
   }
   if (name === 'play') {
-    for (let i = 0; i < PLAY_SECONDS / STEP; i += 1) {
+    // Freeze on the first clear action frame at or after the scan mark, so
+    // the still shows movement instead of wherever a fixed run happened to
+    // stop. The scan reads only the stepped world, so the chosen frame is
+    // the same on every run.
+    const scanFrom = Math.round(PLAY_SCAN_FROM / STEP);
+    for (let i = 0; i < END_MAX_STEPS; i += 1) {
       world.step(STEP, pilotControl(world.state), false);
       if (world.state.phase === 'over') break;
+      if (i >= scanFrom && isActionFrame(world.state)) break;
     }
     return { screen: SCREEN_PLAY, best: '' };
   }

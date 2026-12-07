@@ -285,13 +285,21 @@ export function createRenderer(canvas) {
       context.lineTo(p.x, y - PLAYER.radius - 5 + bob);
       context.closePath();
       context.fill();
-      // Stamina, only while it is not full.
-      if (p.stamina < 0.995) {
-        context.fillStyle = 'rgba(0,0,0,0.45)';
-        context.fillRect(p.x - 15, y + PLAYER.radius + 5, 30, 4);
-        context.fillStyle = PALETTE.stamina;
-        context.fillRect(p.x - 15, y + PLAYER.radius + 5, 30 * p.stamina, 4);
-      }
+      // Stamina: always on show above the captain (stacked over the charge
+      // bar), a framed bar big enough to read in a 1280x720 still. The fill
+      // colour follows what is left: green while there is plenty, amber when
+      // it runs low, red when he is spent.
+      const stamina = Math.max(0, Math.min(1, p.stamina));
+      const barW = 46;
+      const barH = 7;
+      const barX = p.x - barW / 2 - 2;
+      const barY = y - PLAYER.radius - 41;
+      context.fillStyle = 'rgba(10,12,16,0.92)';
+      context.fillRect(barX, barY, barW + 4, barH + 4);
+      context.fillStyle = 'rgba(255,255,255,0.22)';
+      context.fillRect(barX + 2, barY + 2, barW, barH);
+      context.fillStyle = stamina > 0.5 ? PALETTE.stamina : stamina > 0.25 ? '#ffb300' : '#ff5252';
+      context.fillRect(barX + 2, barY + 2, barW * stamina, barH);
     }
   }
 
