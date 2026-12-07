@@ -163,32 +163,113 @@ export function createRenderer(canvas) {
   }
 
   function drawPlayer(p, bounce, bob) {
-    const y = p.y - bounce;
+    const speed = Math.hypot(p.vx, p.vy);
+    const moving = speed > 24;
+    const sprinting = speed > PLAYER.speed * 1.12;
+    // The run cycle is a function of the world alone: the phase advances with the
+    // ground a player has covered (position projected on a fixed diagonal) plus a
+    // per-player offset, so any still frame catches every runner at a different
+    // beat of the stride — deterministic, with no wall clock and no randomness.
+    const phase = (p.x + p.y) * 0.085 + p.index * 1.93 + p.team * 0.7;
+    const swing = moving ? Math.sin(phase) : 0;
+    const strideBob = moving ? Math.abs(Math.sin(phase)) * 1.7 : 0;
+    const lean = moving ? Math.min(1, speed / PLAYER.sprint) * 2.2 : 0;
+    const radius = p.role === 'GK' ? PLAYER.radius * 1.16 : PLAYER.radius;
+    const cx = p.x + p.faceX * lean;
+    const y = p.y - bounce - strideBob;
+
+    // Sprint streaks: three pale speed lines trailing behind a player at full pace.
+    if (sprinting) {
+      const ux = p.vx / speed;
+      const uy = p.vy / speed;
+      context.strokeStyle = 'rgba(255,255,255,0.26)';
+      context.lineWidth = 2;
+      for (const off of [-7, 0, 7]) {
+        const len = 16 + speed * 0.05 + (off === 0 ? 8 : 0);
+        context.beginPath();
+        context.moveTo(p.x - uy * off - ux * (PLAYER.radius + 2), p.y + ux * off - uy * (PLAYER.radius + 2));
+        context.lineTo(p.x - uy * off - ux * (PLAYER.radius + 2 + len), p.y + ux * off - uy * (PLAYER.radius + 2 + len));
+        context.stroke();
+      }
+    }
+
     context.fillStyle = 'rgba(0,0,0,0.25)';
     context.beginPath();
     context.ellipse(p.x, p.y + PLAYER.radius - 2, PLAYER.radius * 0.95, 5, 0, 0, Math.PI * 2);
     context.fill();
-    // Body: jersey disc with a darker shorts band, then the head.
+
+    // Boots: a pair of dark feet at the body's flanks, stepping alternately along
+    // the facing line with the run cycle, drawn under the disc so their tips read
+    // as legs mid-stride at the silhouette's edge.
+    if (moving) {
+      context.fillStyle = '#20242a';
+      const perpX = -p.faceY;
+      const perpY = p.faceX;
+      const facingAngle = Math.atan2(p.faceY, p.faceX);
+      for (const s of [1, -1]) {
+        const along = -swing * s * 6.5;
+        context.beginPath();
+        context.ellipse(
+          cx + perpX * (PLAYER.radius - 2) * s + p.faceX * along,
+          y + perpY * (PLAYER.radius - 2) * s + p.faceY * along,
+          5, 3.6, facingAngle, 0, Math.PI * 2,
+        );
+        context.fill();
+      }
+    }
+
+    // Body: jersey disc with a darker shorts band, then the head. Keepers wear a
+    // slightly larger block so the last line reads bigger than the outfielders.
     context.fillStyle = jerseyOf(p);
     context.beginPath();
-    context.arc(p.x, y, PLAYER.radius, 0, Math.PI * 2);
+    context.arc(cx, y, radius, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = trimOf(p);
     context.beginPath();
-    context.arc(p.x, y, PLAYER.radius, Math.PI * 0.15, Math.PI * 0.85);
-    context.lineTo(p.x, y);
+    context.arc(cx, y, radius, Math.PI * 0.15, Math.PI * 0.85);
+    context.lineTo(cx, y);
     context.closePath();
     context.fill();
     context.fillStyle = PALETTE.skin;
     context.beginPath();
-    context.arc(p.x, y - 3, 6.5, 0, Math.PI * 2);
+    context.arc(cx, y - 4, 6.5, 0, Math.PI * 2);
     context.fill();
-    // A facing tick, so a player's direction (and the ball carrier's) reads at a glance.
+
+    // The keeper's gloves: two pale mitts ahead of the body, flanking the facing line.
+    if (p.role === 'GK') {
+      context.fillStyle = '#f7f7f2';
+      const perpX = -p.faceY;
+      const perpY = p.faceX;
+      for (const s of [1, -1]) {
+        context.beginPath();
+        context.arc(
+          cx + p.faceX * radius * 0.5 + perpX * radius * 0.92 * s,
+          y + p.faceY * radius * 0.5 + perpY * radius * 0.92 * s,
+          4.4, 0, Math.PI * 2,
+        );
+        context.fill();
+      }
+    }
+
+    // The shirt number, low on the chest under the head: white with a dark rim so
+    // it reads on every kit (orange, blue, purple, yellow) in a still frame.
+    const number = String(p.index + 1);
+    context.font = `bold 11px ${FONT}`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.lineWidth = 3;
+    context.strokeStyle = 'rgba(18,14,22,0.7)';
+    context.strokeText(number, cx, y + 7.5);
+    context.fillStyle = '#ffffff';
+    context.fillText(number, cx, y + 7.5);
+
+    // A facing tick, starting at the disc's rim so it never crosses the number:
+    // a player's direction (and the ball carrier's) reads at a glance.
     context.strokeStyle = 'rgba(255,255,255,0.85)';
     context.lineWidth = 2.5;
     context.beginPath();
-    context.moveTo(p.x + p.faceX * 6, y + p.faceY * 6);
-    context.lineTo(p.x + p.faceX * (PLAYER.radius + 3), y + p.faceY * (PLAYER.radius + 3));
+    context.moveTo(cx + p.faceX * (radius - 1), y + p.faceY * (radius - 1));
+    context.lineTo(cx + p.faceX * (radius + 6), y + p.faceY * (radius + 6));
     context.stroke();
 
     if (p.human) {
@@ -215,6 +296,28 @@ export function createRenderer(canvas) {
   }
 
   function drawBall(ball) {
+    const speed = Math.hypot(ball.vx, ball.vy);
+    // A fast free ball drags a short comet behind it — a streak line plus three
+    // fading ghosts laid out purely from the ball's current velocity — so a still
+    // frame of a shot or a long pass still shows the ball travelling.
+    if (!ball.owner && speed > 300) {
+      const ux = ball.vx / speed;
+      const uy = ball.vy / speed;
+      const reach = Math.min(64, speed * 0.075);
+      context.strokeStyle = 'rgba(255,255,255,0.18)';
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(ball.x - ux * BALL.radius, ball.y - uy * BALL.radius);
+      context.lineTo(ball.x - ux * reach, ball.y - uy * reach);
+      context.stroke();
+      const ghosts = [[0.028, 0.32], [0.056, 0.2], [0.084, 0.1]];
+      for (const [t, alpha] of ghosts) {
+        context.fillStyle = `rgba(255,255,255,${alpha})`;
+        context.beginPath();
+        context.arc(ball.x - ball.vx * t, ball.y - ball.vy * t, BALL.radius * (1 - t * 2.4), 0, Math.PI * 2);
+        context.fill();
+      }
+    }
     context.fillStyle = 'rgba(0,0,0,0.28)';
     context.beginPath();
     context.ellipse(ball.x, ball.y + BALL.radius - 1, BALL.radius * 0.95, 4, 0, 0, Math.PI * 2);
